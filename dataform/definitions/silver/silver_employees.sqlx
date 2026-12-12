@@ -1,0 +1,21 @@
+config {
+  type: "table",
+  schema: "travel_silver",
+  description: "Colaboradores (ficticios) com centro de custo e nivel de cargo.",
+  tags: ["silver"],
+  assertions: {
+    uniqueKey: ["employee_id"],
+    nonNull: ["employee_id", "cost_center_id", "job_level"]
+  }
+}
+
+SELECT
+  UPPER(TRIM(employee_id)) AS employee_id,
+  TRIM(full_name) AS full_name,
+  UPPER(TRIM(cost_center_id)) AS cost_center_id,
+  UPPER(TRIM(job_level)) AS job_level,
+  TRIM(home_city) AS home_city,
+  _extracted_at
+FROM ${ref("bronze_employees")}
+WHERE employee_id IS NOT NULL
+QUALIFY ROW_NUMBER() OVER (PARTITION BY UPPER(TRIM(employee_id)) ORDER BY _extracted_at DESC) = 1

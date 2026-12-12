@@ -1,0 +1,23 @@
+config {
+  type: "table",
+  schema: "travel_silver",
+  description: "Reservas aereas tipadas e deduplicadas.",
+  tags: ["silver"],
+  assertions: {
+    uniqueKey: ["flight_booking_id"],
+    nonNull: ["flight_booking_id", "trip_id", "fare_brl", "cabin_class"],
+    rowConditions: ["fare_brl > 0", "cabin_class IN ('ECONOMY', 'BUSINESS')"]
+  }
+}
+
+SELECT
+  UPPER(TRIM(flight_booking_id)) AS flight_booking_id,
+  UPPER(TRIM(trip_id)) AS trip_id,
+  TRIM(airline) AS airline,
+  UPPER(TRIM(cabin_class)) AS cabin_class,
+  SAFE_CAST(fare_brl AS NUMERIC) AS fare_brl,
+  SAFE_CAST(booked_at AS DATE) AS booked_at,
+  _extracted_at
+FROM ${ref("bronze_flight_bookings")}
+WHERE SAFE_CAST(fare_brl AS NUMERIC) > 0
+QUALIFY ROW_NUMBER() OVER (PARTITION BY UPPER(TRIM(flight_booking_id)) ORDER BY _extracted_at DESC) = 1

@@ -1,0 +1,25 @@
+config {
+  type: "assertion",
+  description: "O custo total na gold deve bater com a soma das fontes silver (viagens aprovadas).",
+  tags: ["quality"]
+}
+
+WITH approved AS (
+  SELECT trip_id FROM ${ref("silver_trips")} WHERE status = 'APPROVED'
+),
+
+silver_total AS (
+  SELECT
+    (SELECT COALESCE(SUM(fare_brl), 0) FROM ${ref("silver_flight_bookings")} WHERE trip_id IN (SELECT trip_id FROM approved))
+    + (SELECT COALESCE(SUM(total_brl), 0) FROM ${ref("silver_hotel_bookings")} WHERE trip_id IN (SELECT trip_id FROM approved))
+    + (SELECT COALESCE(SUM(amount_brl), 0) FROM ${ref("silver_expenses")} WHERE trip_id IN (SELECT trip_id FROM approved))
+    AS amount
+),
+
+gold_total AS (
+  SELECT COALESCE(SUM(total_cost_brl), 0) AS amount FROM ${ref("fct_trip_cost")}
+)
+
+SELECT s.amount AS silver_amount, g.amount AS gold_amount
+FROM silver_total AS s CROSS JOIN gold_total AS g
+WHERE ABS(s.amount - g.amount) > 0.01

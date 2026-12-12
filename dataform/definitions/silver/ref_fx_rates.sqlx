@@ -1,0 +1,14 @@
+config {
+  type: "table",
+  schema: "travel_silver",
+  description: "Taxas de cambio FICTICIAS (fixas) para converter despesas em BRL.",
+  tags: ["silver", "reference"],
+  assertions: {
+    uniqueKey: ["currency"],
+    rowConditions: ["rate_to_brl > 0"]
+  }
+}
+
+SELECT 'BRL' AS currency, CAST(1.00 AS NUMERIC) AS rate_to_brl
+UNION ALL SELECT 'USD', CAST(5.40 AS NUMERIC)
+UNION ALL SELECT 'EUR', CAST(5.90 AS NUMERIC)

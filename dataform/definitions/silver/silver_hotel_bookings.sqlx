@@ -1,0 +1,35 @@
+config {
+  type: "table",
+  schema: "travel_silver",
+  description: "Reservas de hotel com numero de diarias e valor total.",
+  tags: ["silver"],
+  assertions: {
+    uniqueKey: ["hotel_booking_id"],
+    nonNull: ["hotel_booking_id", "trip_id", "nightly_rate_brl"],
+    rowConditions: ["nights > 0", "total_brl = ROUND(nights * nightly_rate_brl, 2)"]
+  }
+}
+
+WITH typed AS (
+  SELECT
+    UPPER(TRIM(hotel_booking_id)) AS hotel_booking_id,
+    UPPER(TRIM(trip_id)) AS trip_id,
+    TRIM(hotel_name) AS hotel_name,
+    TRIM(city) AS city,
+    SAFE_CAST(check_in AS DATE) AS check_in,
+    SAFE_CAST(check_out AS DATE) AS check_out,
+    SAFE_CAST(nightly_rate_brl AS NUMERIC) AS nightly_rate_brl,
+    SAFE_CAST(booked_at AS DATE) AS booked_at,
+    _extracted_at
+  FROM ${ref("bronze_hotel_bookings")}
+)
+
+SELECT
+  * EXCEPT (_extracted_at),
+  ${helpers.daysBetween("check_in", "check_out")} AS nights,
+  ROUND(${helpers.daysBetween("check_in", "check_out")} * nightly_rate_brl, 2) AS total_brl,
+  _extracted_at
+FROM typed
+WHERE check_out > check_in
+  AND nightly_rate_brl > 0
+QUALIFY ROW_NUMBER() OVER (PARTITION BY hotel_booking_id ORDER BY _extracted_at DESC) = 1

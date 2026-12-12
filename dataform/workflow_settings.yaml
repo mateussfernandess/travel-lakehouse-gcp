@@ -1,0 +1,9 @@
+# Configuracao de EXEMPLO. Nenhum projeto GCP real e referenciado.
+# Substitua "your-gcp-project" pelo seu projeto (ou use --default-database na CLI).
+dataformCoreVersion: 3.0.8
+defaultProject: your-gcp-project
+defaultLocation: US
+defaultDataset: travel_lakehouse
+defaultAssertionDataset: travel_assertions
+vars:
+  raw_dataset: travel_raw

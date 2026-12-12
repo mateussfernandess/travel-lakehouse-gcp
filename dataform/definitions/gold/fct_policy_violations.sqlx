@@ -1,0 +1,59 @@
+config {
+  type: "table",
+  schema: "travel_gold",
+  description: "Uma linha por violacao da politica de viagem (tarifa, classe, diaria, antecedencia).",
+  tags: ["gold"],
+  assertions: {
+    nonNull: ["trip_id", "booking_id", "violation_type"],
+    rowConditions: [
+      "violation_type IN ('FLIGHT_FARE_ABOVE_LIMIT', 'BUSINESS_CLASS_NOT_ALLOWED', 'HOTEL_RATE_ABOVE_LIMIT', 'LATE_BOOKING')"
+    ]
+  }
+}
+
+WITH trips AS (
+  SELECT t.trip_id, t.start_date, e.*
+  FROM ${ref("silver_trips")} AS t
+  INNER JOIN ${ref("dim_employee")} AS e
+    ON t.employee_id = e.employee_id
+  WHERE t.status = 'APPROVED'
+),
+
+flights AS (
+  SELECT f.*, t.cost_center_id, t.max_flight_fare_brl, t.business_class_allowed,
+         t.min_advance_days, t.start_date
+  FROM ${ref("silver_flight_bookings")} AS f
+  INNER JOIN trips AS t ON f.trip_id = t.trip_id
+),
+
+hotels AS (
+  SELECT h.*, t.cost_center_id, t.max_hotel_nightly_brl
+  FROM ${ref("silver_hotel_bookings")} AS h
+  INNER JOIN trips AS t ON h.trip_id = t.trip_id
+)
+
+SELECT trip_id, cost_center_id, flight_booking_id AS booking_id, 'FLIGHT_FARE_ABOVE_LIMIT' AS violation_type,
+       fare_brl AS actual_value, max_flight_fare_brl AS policy_limit
+FROM flights
+WHERE fare_brl > max_flight_fare_brl
+
+UNION ALL
+
+SELECT trip_id, cost_center_id, flight_booking_id, 'BUSINESS_CLASS_NOT_ALLOWED',
+       fare_brl, CAST(NULL AS NUMERIC)
+FROM flights
+WHERE cabin_class = 'BUSINESS' AND NOT business_class_allowed
+
+UNION ALL
+
+SELECT trip_id, cost_center_id, flight_booking_id, 'LATE_BOOKING',
+       CAST(${helpers.daysBetween("booked_at", "start_date")} AS NUMERIC), CAST(min_advance_days AS NUMERIC)
+FROM flights
+WHERE ${helpers.daysBetween("booked_at", "start_date")} < min_advance_days
+
+UNION ALL
+
+SELECT trip_id, cost_center_id, hotel_booking_id, 'HOTEL_RATE_ABOVE_LIMIT',
+       nightly_rate_brl, max_hotel_nightly_brl
+FROM hotels
+WHERE nightly_rate_brl > max_hotel_nightly_brl

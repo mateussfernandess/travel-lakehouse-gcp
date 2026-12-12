@@ -1,0 +1,40 @@
+config {
+  type: "incremental",
+  schema: "travel_silver",
+  description: "Viagens limpas e deduplicadas. Registros com datas invalidas sao descartados.",
+  uniqueKey: ["trip_id"],
+  tags: ["silver"],
+  partitionBy: "start_date",
+  clusterBy: ["employee_id"],
+  assertions: {
+    uniqueKey: ["trip_id"],
+    nonNull: ["trip_id", "employee_id", "start_date", "end_date", "status"],
+    rowConditions: [
+      "end_date >= start_date",
+      "status IN ('APPROVED', 'CANCELLED', 'PENDING')"
+    ]
+  }
+}
+
+WITH typed AS (
+  SELECT
+    UPPER(TRIM(trip_id)) AS trip_id,
+    UPPER(TRIM(employee_id)) AS employee_id,
+    TRIM(origin_city) AS origin_city,
+    TRIM(destination_city) AS destination_city,
+    SAFE_CAST(start_date AS DATE) AS start_date,
+    SAFE_CAST(end_date AS DATE) AS end_date,
+    UPPER(TRIM(purpose)) AS purpose,
+    UPPER(TRIM(status)) AS status,
+    SAFE_CAST(requested_at AS DATE) AS requested_at,
+    _extracted_at
+  FROM ${ref("bronze_trips")}
+  ${when(incremental(), `WHERE _extracted_at > (SELECT MAX(_extracted_at) FROM ${self()})`)}
+)
+
+SELECT *
+FROM typed
+WHERE trip_id IS NOT NULL
+  AND start_date IS NOT NULL
+  AND end_date >= start_date
+QUALIFY ROW_NUMBER() OVER (PARTITION BY trip_id ORDER BY _extracted_at DESC) = 1

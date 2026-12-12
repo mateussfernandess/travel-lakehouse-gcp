@@ -1,0 +1,32 @@
+config {
+  type: "table",
+  schema: "travel_gold",
+  description: "Taxa de conformidade com a politica de viagem por centro de custo.",
+  tags: ["gold", "mart"],
+  assertions: {
+    uniqueKey: ["cost_center_id"],
+    rowConditions: ["compliance_rate_pct BETWEEN 0 AND 100"]
+  }
+}
+
+WITH trip_flags AS (
+  SELECT
+    f.cost_center_id,
+    f.trip_id,
+    COUNT(v.trip_id) AS violations,
+    COALESCE(SUM(CASE WHEN v.violation_type IN ('FLIGHT_FARE_ABOVE_LIMIT', 'HOTEL_RATE_ABOVE_LIMIT')
+                      THEN v.actual_value - v.policy_limit END), 0) AS excess_spend_brl
+  FROM ${ref("fct_trip_cost")} AS f
+  LEFT JOIN ${ref("fct_policy_violations")} AS v ON f.trip_id = v.trip_id
+  GROUP BY f.cost_center_id, f.trip_id
+)
+
+SELECT
+  cost_center_id,
+  COUNT(*) AS trips,
+  COUNTIF(violations > 0) AS trips_with_violation,
+  SUM(violations) AS total_violations,
+  ROUND(SUM(excess_spend_brl), 2) AS excess_spend_brl,
+  ROUND(100 * COUNTIF(violations = 0) / COUNT(*), 2) AS compliance_rate_pct
+FROM trip_flags
+GROUP BY cost_center_id

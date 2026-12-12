@@ -1,0 +1,29 @@
+config {
+  type: "table",
+  schema: "travel_gold",
+  description: "Dimensao de colaboradores enriquecida com centro de custo e politica de viagem.",
+  tags: ["gold"],
+  assertions: {
+    uniqueKey: ["employee_id"],
+    nonNull: ["employee_id", "cost_center_id", "max_flight_fare_brl"]
+  }
+}
+
+SELECT
+  e.employee_id,
+  e.full_name,
+  e.job_level,
+  e.home_city,
+  cc.cost_center_id,
+  cc.cost_center_name,
+  cc.department,
+  cc.region,
+  p.max_flight_fare_brl,
+  p.max_hotel_nightly_brl,
+  p.business_class_allowed,
+  p.min_advance_days
+FROM ${ref("silver_employees")} AS e
+INNER JOIN ${ref("silver_cost_centers")} AS cc
+  ON e.cost_center_id = cc.cost_center_id
+INNER JOIN ${ref("silver_travel_policies")} AS p
+  ON e.job_level = p.job_level

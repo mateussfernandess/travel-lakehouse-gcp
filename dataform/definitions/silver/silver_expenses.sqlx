@@ -1,0 +1,43 @@
+config {
+  type: "incremental",
+  schema: "travel_silver",
+  description: "Despesas de viagem normalizadas e convertidas para BRL. Reenvios com o mesmo expense_id substituem a versao anterior (MERGE).",
+  uniqueKey: ["expense_id"],
+  tags: ["silver"],
+  partitionBy: "expense_date",
+  clusterBy: ["trip_id"],
+  assertions: {
+    uniqueKey: ["expense_id"],
+    nonNull: ["expense_id", "trip_id", "amount", "amount_brl", "expense_date"],
+    rowConditions: ["amount > 0", "amount_brl > 0"]
+  }
+}
+
+WITH typed AS (
+  SELECT
+    UPPER(TRIM(expense_id)) AS expense_id,
+    UPPER(TRIM(trip_id)) AS trip_id,
+    UPPER(TRIM(category)) AS category,
+    SAFE_CAST(amount AS NUMERIC) AS amount,
+    UPPER(TRIM(currency)) AS currency,
+    SAFE_CAST(expense_date AS DATE) AS expense_date,
+    _extracted_at
+  FROM ${ref("bronze_expenses")}
+  ${when(incremental(), `WHERE _extracted_at > (SELECT MAX(_extracted_at) FROM ${self()})`)}
+)
+
+SELECT
+  t.expense_id,
+  t.trip_id,
+  t.category,
+  t.amount,
+  t.currency,
+  ROUND(t.amount * fx.rate_to_brl, 2) AS amount_brl,
+  t.expense_date,
+  t._extracted_at
+FROM typed AS t
+INNER JOIN ${ref("ref_fx_rates")} AS fx
+  ON t.currency = fx.currency
+WHERE t.amount > 0
+  AND t.expense_date IS NOT NULL
+QUALIFY ROW_NUMBER() OVER (PARTITION BY t.expense_id ORDER BY t._extracted_at DESC) = 1

@@ -1,0 +1,14 @@
+config {
+  type: "assertion",
+  description: "Toda reserva/despesa na silver deve pertencer a uma viagem valida.",
+  tags: ["quality"]
+}
+
+SELECT 'flight' AS source, trip_id FROM ${ref("silver_flight_bookings")}
+WHERE trip_id NOT IN (SELECT trip_id FROM ${ref("silver_trips")})
+UNION ALL
+SELECT 'hotel', trip_id FROM ${ref("silver_hotel_bookings")}
+WHERE trip_id NOT IN (SELECT trip_id FROM ${ref("silver_trips")})
+UNION ALL
+SELECT 'expense', trip_id FROM ${ref("silver_expenses")}
+WHERE trip_id NOT IN (SELECT trip_id FROM ${ref("silver_trips")})

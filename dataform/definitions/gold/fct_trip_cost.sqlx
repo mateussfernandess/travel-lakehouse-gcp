@@ -1,0 +1,62 @@
+config {
+  type: "table",
+  schema: "travel_gold",
+  description: "Custo total por viagem aprovada (aereo + hotel + despesas), em BRL.",
+  tags: ["gold"],
+  bigquery: {
+    partitionBy: "trip_month",
+    clusterBy: ["cost_center_id"]
+  },
+  assertions: {
+    uniqueKey: ["trip_id"],
+    nonNull: ["trip_id", "cost_center_id", "trip_month", "total_cost_brl"],
+    rowConditions: [
+      "total_cost_brl = flight_cost_brl + hotel_cost_brl + expense_cost_brl",
+      "total_cost_brl >= 0"
+    ]
+  }
+}
+
+WITH flights AS (
+  SELECT trip_id, SUM(fare_brl) AS flight_cost_brl
+  FROM ${ref("silver_flight_bookings")}
+  GROUP BY trip_id
+),
+
+hotels AS (
+  SELECT trip_id, SUM(total_brl) AS hotel_cost_brl, SUM(nights) AS hotel_nights
+  FROM ${ref("silver_hotel_bookings")}
+  GROUP BY trip_id
+),
+
+expenses AS (
+  SELECT trip_id, SUM(amount_brl) AS expense_cost_brl, COUNT(*) AS expense_count
+  FROM ${ref("silver_expenses")}
+  GROUP BY trip_id
+)
+
+SELECT
+  t.trip_id,
+  t.employee_id,
+  e.cost_center_id,
+  e.job_level,
+  t.origin_city,
+  t.destination_city,
+  t.purpose,
+  t.start_date,
+  t.end_date,
+  ${helpers.monthStart("t.start_date")} AS trip_month,
+  ${helpers.daysBetween("t.start_date", "t.end_date")} AS trip_nights,
+  COALESCE(h.hotel_nights, 0) AS hotel_nights,
+  COALESCE(x.expense_count, 0) AS expense_count,
+  COALESCE(f.flight_cost_brl, 0) AS flight_cost_brl,
+  COALESCE(h.hotel_cost_brl, 0) AS hotel_cost_brl,
+  COALESCE(x.expense_cost_brl, 0) AS expense_cost_brl,
+  COALESCE(f.flight_cost_brl, 0) + COALESCE(h.hotel_cost_brl, 0) + COALESCE(x.expense_cost_brl, 0) AS total_cost_brl
+FROM ${ref("silver_trips")} AS t
+INNER JOIN ${ref("dim_employee")} AS e
+  ON t.employee_id = e.employee_id
+LEFT JOIN flights AS f ON t.trip_id = f.trip_id
+LEFT JOIN hotels AS h ON t.trip_id = h.trip_id
+LEFT JOIN expenses AS x ON t.trip_id = x.trip_id
+WHERE t.status = 'APPROVED'

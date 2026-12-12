@@ -1,0 +1,48 @@
+config {
+  type: "table",
+  schema: "travel_gold",
+  description: "Gasto mensal com viagens por centro de custo versus orcamento (consumo no BI).",
+  tags: ["gold", "mart"],
+  assertions: {
+    uniqueKey: ["cost_center_id", "trip_month"],
+    rowConditions: ["trips > 0", "budget_utilization_pct >= 0"]
+  }
+}
+
+WITH costs AS (
+  SELECT
+    cost_center_id,
+    trip_month,
+    COUNT(*) AS trips,
+    SUM(flight_cost_brl) AS flight_cost_brl,
+    SUM(hotel_cost_brl) AS hotel_cost_brl,
+    SUM(expense_cost_brl) AS expense_cost_brl,
+    SUM(total_cost_brl) AS total_cost_brl
+  FROM ${ref("fct_trip_cost")}
+  GROUP BY cost_center_id, trip_month
+),
+
+violations AS (
+  SELECT v.cost_center_id, f.trip_month, COUNT(*) AS policy_violations
+  FROM ${ref("fct_policy_violations")} AS v
+  INNER JOIN ${ref("fct_trip_cost")} AS f ON v.trip_id = f.trip_id
+  GROUP BY v.cost_center_id, f.trip_month
+)
+
+SELECT
+  c.cost_center_id,
+  cc.cost_center_name,
+  cc.department,
+  c.trip_month,
+  c.trips,
+  c.flight_cost_brl,
+  c.hotel_cost_brl,
+  c.expense_cost_brl,
+  c.total_cost_brl,
+  cc.monthly_budget_brl,
+  ROUND(100 * c.total_cost_brl / cc.monthly_budget_brl, 2) AS budget_utilization_pct,
+  COALESCE(v.policy_violations, 0) AS policy_violations
+FROM costs AS c
+INNER JOIN ${ref("silver_cost_centers")} AS cc ON c.cost_center_id = cc.cost_center_id
+LEFT JOIN violations AS v
+  ON c.cost_center_id = v.cost_center_id AND c.trip_month = v.trip_month

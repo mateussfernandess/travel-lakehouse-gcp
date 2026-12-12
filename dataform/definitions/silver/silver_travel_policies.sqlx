@@ -1,0 +1,21 @@
+config {
+  type: "table",
+  schema: "travel_silver",
+  description: "Politica de viagem (ficticia) por nivel de cargo.",
+  tags: ["silver"],
+  assertions: {
+    uniqueKey: ["job_level"],
+    nonNull: ["max_flight_fare_brl", "max_hotel_nightly_brl", "min_advance_days"]
+  }
+}
+
+SELECT
+  UPPER(TRIM(job_level)) AS job_level,
+  SAFE_CAST(max_flight_fare_brl AS NUMERIC) AS max_flight_fare_brl,
+  SAFE_CAST(max_hotel_nightly_brl AS NUMERIC) AS max_hotel_nightly_brl,
+  LOWER(TRIM(business_class_allowed)) = 'true' AS business_class_allowed,
+  SAFE_CAST(min_advance_days AS INT64) AS min_advance_days,
+  _extracted_at
+FROM ${ref("bronze_travel_policies")}
+WHERE job_level IS NOT NULL
+QUALIFY ROW_NUMBER() OVER (PARTITION BY UPPER(TRIM(job_level)) ORDER BY _extracted_at DESC) = 1

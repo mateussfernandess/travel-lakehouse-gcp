@@ -1,0 +1,22 @@
+config {
+  type: "table",
+  schema: "travel_silver",
+  description: "Centros de custo tipados, versao mais recente de cada id.",
+  tags: ["silver"],
+  assertions: {
+    uniqueKey: ["cost_center_id"],
+    nonNull: ["cost_center_id", "department", "monthly_budget_brl"],
+    rowConditions: ["monthly_budget_brl > 0"]
+  }
+}
+
+SELECT
+  UPPER(TRIM(cost_center_id)) AS cost_center_id,
+  TRIM(cost_center_name) AS cost_center_name,
+  TRIM(department) AS department,
+  UPPER(TRIM(region)) AS region,
+  SAFE_CAST(monthly_budget_brl AS NUMERIC) AS monthly_budget_brl,
+  _extracted_at
+FROM ${ref("bronze_cost_centers")}
+WHERE cost_center_id IS NOT NULL
+QUALIFY ROW_NUMBER() OVER (PARTITION BY UPPER(TRIM(cost_center_id)) ORDER BY _extracted_at DESC) = 1

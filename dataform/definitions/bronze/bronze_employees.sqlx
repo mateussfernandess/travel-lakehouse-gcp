@@ -1,0 +1,14 @@
+config {
+  type: "incremental",
+  schema: "travel_bronze",
+  description: "Copia fiel de raw_employees (colunas STRING) com metadados de carga. Append-only por lote.",
+  tags: ["bronze"],
+  partitionBy: "DATE(_extracted_at)"
+}
+
+SELECT
+  * EXCEPT (extracted_at),
+  CAST(extracted_at AS TIMESTAMP) AS _extracted_at,
+  CURRENT_TIMESTAMP AS _loaded_at
+FROM ${ref("raw_employees")}
+${when(incremental(), `WHERE CAST(extracted_at AS TIMESTAMP) > (SELECT MAX(_extracted_at) FROM ${self()})`)}
